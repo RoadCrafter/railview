@@ -1,1 +1,438 @@
 
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101722">
+<title>RailView</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #101722;
+  color: white;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+header {
+  height: 65px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #172333;
+  border-bottom: 1px solid #29394c;
+}
+
+.logo {
+  font-size: 23px;
+  font-weight: 850;
+  letter-spacing: 1px;
+}
+
+.logo span { color: #35b8e9; }
+
+.status {
+  color: #53db9a;
+  font-size: 11px;
+  font-weight: bold;
+}
+
+main { padding: 15px; }
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+button {
+  background: #24354a;
+  color: white;
+  border: 1px solid #3a4e65;
+  border-radius: 9px;
+  padding: 10px 13px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+button.active {
+  background: #087eaf;
+  border-color: #159ed3;
+}
+
+button.primary {
+  background: #087eaf;
+  border-color: #159ed3;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.camera {
+  background: #1b2939;
+  border: 1px solid #34465b;
+  border-radius: 12px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.camera iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  background: #080d14;
+}
+
+.camera-info {
+  padding: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+}
+
+.camera-name {
+  font-size: 12px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live {
+  color: #54df9c;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.camera-actions {
+  display: flex;
+  gap: 5px;
+  padding: 0 9px 9px;
+}
+
+.camera-actions button {
+  flex: 1;
+  padding: 7px 4px;
+  font-size: 11px;
+}
+
+.empty {
+  padding: 35px 10px;
+  text-align: center;
+  color: #a4b2c3;
+  font-size: 13px;
+}
+
+footer {
+  color: #75869b;
+  text-align: center;
+  font-size: 11px;
+  padding: 25px 10px;
+}
+
+#dialog {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.8);
+  z-index: 10;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.dialog-box {
+  background: #1b2939;
+  border: 1px solid #40546c;
+  border-radius: 15px;
+  padding: 20px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.dialog-box input {
+  width: 100%;
+  padding: 13px;
+  margin: 12px 0;
+  border-radius: 8px;
+  border: 1px solid #40546c;
+  background: #101722;
+  color: white;
+  font-size: 14px;
+}
+
+#dialog .buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #080d14;
+  display: none;
+  flex-direction: column;
+}
+
+.fullscreen iframe {
+  width: 100%;
+  flex: 1;
+  border: 0;
+}
+
+.fullscreen button {
+  margin: 10px;
+}
+
+@media(max-width: 520px) {
+  main { padding: 10px; }
+  .grid { gap: 7px; }
+  .camera-info { padding: 7px; }
+  .camera-actions { padding: 0 6px 6px; }
+  .toolbar { gap: 6px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">RAIL<span>VIEW</span></div>
+  <div class="status">● DASHBOARD</div>
+</header>
+
+<main>
+
+  <div class="toolbar">
+    <div>
+      <button class="active" onclick="setLayout(1,this)">1</button>
+      <button onclick="setLayout(2,this)">2</button>
+      <button onclick="setLayout(4,this)">4</button>
+    </div>
+
+    <button class="primary" onclick="openDialog()">
+      + Kamera
+    </button>
+  </div>
+
+  <div id="grid" class="grid"></div>
+
+</main>
+
+<footer>
+  RAILVIEW · YOUR RAILWAY LIVE DASHBOARD
+</footer>
+
+<div id="dialog">
+  <div class="dialog-box">
+    <h3>Neue Kamera hinzufügen</h3>
+    <p style="font-size:13px;color:#aab8c8">
+      Füge einen öffentlichen YouTube-Livestream ein.
+    </p>
+
+    <input id="cameraName" placeholder="Kameraname">
+
+    <input id="cameraUrl"
+      placeholder="https://youtube.com/live/...">
+
+    <div class="buttons">
+      <button onclick="closeDialog()">Abbrechen</button>
+      <button class="primary" onclick="addCamera()">Hinzufügen</button>
+    </div>
+  </div>
+</div>
+
+<div id="fullscreen" class="fullscreen">
+  <button onclick="closeFullscreen()">← Zurück</button>
+  <div id="fullPlayer" style="flex:1;display:flex"></div>
+</div>
+
+<script>
+const exampleCameras = [
+  {
+    name: "Virtual Railfan",
+    id: "JPdUQtZcuk8"
+  }
+];
+
+let cameras = JSON.parse(
+  localStorage.getItem("railviewCameras") || "null"
+) || exampleCameras;
+
+let layout = 4;
+
+function save() {
+  localStorage.setItem(
+    "railviewCameras",
+    JSON.stringify(cameras)
+  );
+}
+
+function getVideoId(url) {
+  try {
+    const u = new URL(url);
+
+    if (u.hostname.includes("youtu.be")) {
+      return u.pathname.slice(1).split("/")[0];
+    }
+
+    if (u.hostname.includes("youtube.com")) {
+      if (u.pathname === "/watch") {
+        return u.searchParams.get("v");
+      }
+
+      const parts = u.pathname.split("/");
+      const index = parts.findIndex(
+        p => p === "live" || p === "embed" || p === "shorts"
+      );
+
+      if (index >= 0) return parts[index + 1];
+    }
+  } catch(e) {}
+
+  return null;
+}
+
+function player(id) {
+  return "https://www.youtube-nocookie.com/embed/" +
+    encodeURIComponent(id) +
+    "?autoplay=1&mute=1&playsinline=1";
+}
+
+function render() {
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+
+  grid.style.gridTemplateColumns =
+    layout === 1 ? "1fr" : "repeat(2,minmax(0,1fr))";
+
+  const visible = cameras.slice(0, layout);
+
+  if (visible.length === 0) {
+    grid.innerHTML =
+      '<div class="empty">Noch keine Kameras vorhanden.<br>Füge deinen ersten Livestream hinzu.</div>';
+    return;
+  }
+
+  visible.forEach((cam,index) => {
+    const card = document.createElement("div");
+    card.className = "camera";
+
+    const frame = document.createElement("iframe");
+    frame.src = player(cam.id);
+    frame.title = cam.name;
+    frame.allow =
+      "autoplay; encrypted-media; picture-in-picture; fullscreen";
+    frame.allowFullscreen = true;
+
+    const info = document.createElement("div");
+    info.className = "camera-info";
+
+    const name = document.createElement("div");
+    name.className = "camera-name";
+    name.textContent = cam.name;
+
+    const live = document.createElement("div");
+    live.className = "live";
+    live.textContent = "● LIVE";
+
+    info.append(name,live);
+
+    const actions = document.createElement("div");
+    actions.className = "camera-actions";
+
+    const zoom = document.createElement("button");
+    zoom.textContent = "⛶ Groß";
+    zoom.onclick = () => openFullscreen(cam);
+
+    const remove = document.createElement("button");
+    remove.textContent = "✕";
+    remove.onclick = () => {
+      cameras.splice(index,1);
+      save();
+      render();
+    };
+
+    actions.append(zoom,remove);
+    card.append(frame,info,actions);
+    grid.append(card);
+  });
+}
+
+function setLayout(number,button) {
+  layout = number;
+
+  document.querySelectorAll(".toolbar button")
+    .forEach(b => {
+      if (["1","2","4"].includes(b.textContent)) {
+        b.classList.remove("active");
+      }
+    });
+
+  button.classList.add("active");
+  render();
+}
+
+function openDialog() {
+  document.getElementById("dialog").style.display = "flex";
+}
+
+function closeDialog() {
+  document.getElementById("dialog").style.display = "none";
+}
+
+function addCamera() {
+  const name = document.getElementById("cameraName").value.trim();
+  const url = document.getElementById("cameraUrl").value.trim();
+  const id = getVideoId(url);
+
+  if (!name || !id) {
+    alert("Bitte Kameraname und gültigen YouTube-Link eingeben.");
+    return;
+  }
+
+  cameras.push({name,id});
+  save();
+
+  document.getElementById("cameraName").value = "";
+  document.getElementById("cameraUrl").value = "";
+
+  closeDialog();
+  render();
+}
+
+function openFullscreen(cam) {
+  document.getElementById("fullPlayer").innerHTML = "";
+
+  const frame = document.createElement("iframe");
+  frame.src = player(cam.id);
+  frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  frame.allowFullscreen = true;
+
+  document.getElementById("fullPlayer").append(frame);
+  document.getElementById("fullscreen").style.display = "flex";
+}
+
+function closeFullscreen() {
+  document.getElementById("fullscreen").style.display = "none";
+  document.getElementById("fullPlayer").innerHTML = "";
+}
+
+render();
+</script>
+
+</body>
+</html>
