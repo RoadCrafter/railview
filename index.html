@@ -8,12 +8,14 @@
 <title>RailView</title>
 
 <style>
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
   background: #101722;
-  color: #fff;
+  color: white;
   font-family: -apple-system, BlinkMacSystemFont, Arial, sans-serif;
 }
 
@@ -32,7 +34,9 @@ header {
   letter-spacing: 1px;
 }
 
-.logo span { color: #35b8e9; }
+.logo span {
+  color: #35b8e9;
+}
 
 .status {
   font-size: 11px;
@@ -40,7 +44,9 @@ header {
   font-weight: bold;
 }
 
-main { padding: 14px; }
+main {
+  padding: 14px;
+}
 
 .toolbar {
   display: flex;
@@ -61,14 +67,15 @@ button {
   cursor: pointer;
 }
 
-button.active, button.primary {
+button.active,
+button.primary {
   background: #087eaf;
   border-color: #159ed3;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0,1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -90,7 +97,6 @@ button.active, button.primary {
   width: 100%;
   height: 100%;
   border: 0;
-  display: block;
 }
 
 .camera-info {
@@ -106,6 +112,7 @@ button.active, button.primary {
   font-weight: bold;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .live {
@@ -122,14 +129,25 @@ button.active, button.primary {
 
 .actions button {
   flex: 1;
-  padding: 7px;
+  padding: 8px 5px;
   font-size: 11px;
+}
+
+.mute-button {
+  background: #087eaf;
+  border-color: #159ed3;
+}
+
+.mute-button.unmuted {
+  background: #176b45;
+  border-color: #36b879;
 }
 
 .empty {
   color: #a4b2c3;
   text-align: center;
   padding: 40px 10px;
+  grid-column: 1 / -1;
 }
 
 footer {
@@ -186,21 +204,45 @@ footer {
   flex-direction: column;
 }
 
-#fullscreen iframe {
+#fullscreen-player {
   width: 100%;
   flex: 1;
+  min-height: 0;
+}
+
+#fullscreen-player iframe {
+  width: 100%;
+  height: 100%;
   border: 0;
 }
 
-#fullscreen button {
-  margin: 10px;
+.full-controls {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px;
+  gap: 8px;
 }
 
-@media(max-width: 520px) {
-  main { padding: 9px; }
-  .grid { gap: 7px; }
-  .camera-info { padding: 7px; }
-  .actions { padding: 0 6px 6px; }
+@media(max-width: 600px) {
+  main {
+    padding: 9px;
+  }
+
+  .grid {
+    gap: 7px;
+  }
+
+  .grid[data-layout="6"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .camera-info {
+    padding: 7px;
+  }
+
+  .actions {
+    padding: 0 6px 6px;
+  }
 }
 </style>
 </head>
@@ -258,11 +300,20 @@ footer {
 </div>
 
 <div id="fullscreen">
-  <button onclick="closeFullscreen()">← Zurück</button>
-  <div id="fullPlayer" style="flex:1;display:flex"></div>
+  <div class="full-controls">
+    <button onclick="closeFullscreen()">← Zurück</button>
+    <button id="fullMute" onclick="toggleFullscreenMute()">
+      🔇 Ton einschalten
+    </button>
+  </div>
+  <div id="fullscreen-player"></div>
 </div>
 
 <script>
+
+// =====================================
+// RAILVIEW - KAMERAS UND SPEICHERUNG
+// =====================================
 
 const DEFAULT_CAMERAS = [
   {
@@ -271,17 +322,43 @@ const DEFAULT_CAMERAS = [
   }
 ];
 
-let cameras;
+let cameras = [];
 
 try {
   const saved = localStorage.getItem("railviewCameras");
   cameras = saved ? JSON.parse(saved) : DEFAULT_CAMERAS;
-  if (!Array.isArray(cameras)) cameras = DEFAULT_CAMERAS;
+
+  if (!Array.isArray(cameras)) {
+    cameras = DEFAULT_CAMERAS;
+  }
 } catch(e) {
   cameras = DEFAULT_CAMERAS;
 }
 
 let layout = 4;
+let players = {};
+let playerCounter = 0;
+let fullscreenPlayer = null;
+let fullscreenMuted = true;
+
+// =====================================
+// YOUTUBE IFRAME API LADEN
+// =====================================
+
+let youtubeReady = false;
+
+window.onYouTubeIframeAPIReady = function() {
+  youtubeReady = true;
+  render();
+};
+
+const youtubeScript = document.createElement("script");
+youtubeScript.src = "https://www.youtube.com/iframe_api";
+document.head.appendChild(youtubeScript);
+
+// =====================================
+// SPEICHERN
+// =====================================
 
 function save() {
   localStorage.setItem(
@@ -290,12 +367,15 @@ function save() {
   );
 }
 
+// =====================================
+// YOUTUBE LINK ERKENNEN
+// =====================================
+
 function getVideoId(url) {
   try {
     const u = new URL(url);
 
-    if (u.hostname === "youtu.be" ||
-        u.hostname === "www.youtu.be") {
+    if (u.hostname.includes("youtu.be")) {
       return u.pathname.split("/")[1];
     }
 
@@ -305,63 +385,133 @@ function getVideoId(url) {
       }
 
       const parts = u.pathname.split("/");
+
       const index = parts.findIndex(
-        p => ["live","embed","shorts"].includes(p)
+        p => ["live", "embed", "shorts"].includes(p)
       );
 
-      if (index >= 0) return parts[index + 1];
+      if (index >= 0) {
+        return parts[index + 1];
+      }
     }
   } catch(e) {}
 
   return null;
 }
 
-function createPlayer(id, title) {
-  const frame = document.createElement("iframe");
+// =====================================
+// PLAYER ERSTELLEN
+// =====================================
 
-  frame.src =
-    "https://www.youtube.com/embed/" +
-    encodeURIComponent(id) +
-    "?autoplay=0&playsinline=1&rel=0";
+function createYouTubePlayer(container, videoId, onReady) {
 
-  frame.title = title;
+  const host = document.createElement("div");
 
-  frame.allow =
-    "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen";
+  host.id = "youtube-player-" + (++playerCounter);
 
-  frame.allowFullscreen = true;
+  host.style.width = "100%";
+  host.style.height = "100%";
 
-  return frame;
+  container.innerHTML = "";
+  container.appendChild(host);
+
+  if (!youtubeReady || !window.YT || !YT.Player) {
+    return null;
+  }
+
+  const player = new YT.Player(host.id, {
+    width: "100%",
+    height: "100%",
+
+    videoId: videoId,
+
+    playerVars: {
+      autoplay: 1,
+      mute: 1,
+      playsinline: 1,
+      controls: 1,
+      rel: 0
+    },
+
+    events: {
+      onReady: function(event) {
+        event.target.mute();
+        event.target.playVideo();
+
+        if (onReady) {
+          onReady(event.target);
+        }
+      }
+    }
+  });
+
+  return player;
 }
 
+// =====================================
+// ALTE PLAYER BEENDEN
+// =====================================
+
+function destroyPlayers() {
+
+  Object.values(players).forEach(player => {
+    try {
+      if (player && player.destroy) {
+        player.destroy();
+      }
+    } catch(e) {}
+  });
+
+  players = {};
+}
+
+// =====================================
+// DASHBOARD ANZEIGEN
+// =====================================
+
 function render() {
+
+  if (!youtubeReady) {
+    const grid = document.getElementById("grid");
+
+    grid.innerHTML =
+      '<div class="empty">YouTube wird geladen ...</div>';
+
+    return;
+  }
+
+  destroyPlayers();
+
   const grid = document.getElementById("grid");
 
   grid.innerHTML = "";
 
+  grid.dataset.layout = layout;
+
+  let columns = 2;
+
+  if (layout === 1) columns = 1;
+  if (layout === 6) columns = 3;
+
   grid.style.gridTemplateColumns =
-    layout === 1
-      ? "1fr"
-      : "repeat(2,minmax(0,1fr))";
+    `repeat(${columns}, minmax(0, 1fr))`;
 
   const visible = cameras.slice(0, layout);
 
   if (visible.length === 0) {
     grid.innerHTML =
       '<div class="empty">Keine Kameras vorhanden.<br>Füge einen Livestream hinzu.</div>';
+
     return;
   }
 
-  visible.forEach((cam,index) => {
+  visible.forEach((cam, index) => {
 
     const card = document.createElement("div");
     card.className = "camera";
 
     const playerBox = document.createElement("div");
     playerBox.className = "player";
-
-    const frame = createPlayer(cam.id, cam.name);
-    playerBox.appendChild(frame);
 
     const info = document.createElement("div");
     info.className = "camera-info";
@@ -374,44 +524,114 @@ function render() {
     live.className = "live";
     live.textContent = "● STREAM";
 
-    info.append(name,live);
+    info.append(name, live);
 
     const actions = document.createElement("div");
     actions.className = "actions";
 
+    // Individueller Ton-Button
+
+    const muteButton = document.createElement("button");
+
+    muteButton.className = "mute-button";
+    muteButton.textContent = "🔇 Stumm";
+
+    let muted = true;
+
+    muteButton.onclick = function() {
+
+      const player = players[index];
+
+      if (!player) return;
+
+      if (muted) {
+        player.unMute();
+        player.setVolume(100);
+
+        muted = false;
+
+        muteButton.textContent = "🔊 Ton an";
+        muteButton.classList.add("unmuted");
+
+      } else {
+        player.mute();
+
+        muted = true;
+
+        muteButton.textContent = "🔇 Stumm";
+        muteButton.classList.remove("unmuted");
+      }
+    };
+
+    // Vollbild
+
     const zoom = document.createElement("button");
+
     zoom.textContent = "⛶ Groß";
-    zoom.onclick = () => openFullscreen(cam);
+
+    zoom.onclick = function() {
+      openFullscreen(cam);
+    };
+
+    // Kamera entfernen
 
     const remove = document.createElement("button");
-    remove.textContent = "✕ Entfernen";
 
-    remove.onclick = () => {
-      cameras.splice(index,1);
+    remove.textContent = "✕";
+
+    remove.onclick = function() {
+      cameras.splice(index, 1);
       save();
       render();
     };
 
-    actions.append(zoom,remove);
+    actions.append(muteButton, zoom, remove);
 
-    card.append(playerBox,info,actions);
+    card.append(playerBox, info, actions);
+
     grid.appendChild(card);
+
+    // Player starten
+
+    const player = createYouTubePlayer(
+      playerBox,
+      cam.id,
+      function() {
+        muteButton.textContent = "🔇 Stumm";
+      }
+    );
+
+    if (player) {
+      players[index] = player;
+    }
+
   });
 }
 
+// =====================================
+// LAYOUT WECHSELN
+// =====================================
+
 function setLayout(number) {
+
   layout = number;
 
   document.querySelectorAll("[data-layout]")
     .forEach(button => {
+
       button.classList.toggle(
         "active",
         Number(button.dataset.layout) === number
       );
+
     });
 
   render();
 }
+
+// =====================================
+// KAMERA HINZUFÜGEN
+// =====================================
 
 function openDialog() {
   document.getElementById("dialog").style.display = "flex";
@@ -422,6 +642,7 @@ function closeDialog() {
 }
 
 function addCamera() {
+
   const name =
     document.getElementById("cameraName").value.trim();
 
@@ -435,32 +656,95 @@ function addCamera() {
     return;
   }
 
-  cameras.push({name,id});
+  cameras.push({
+    name: name,
+    id: id
+  });
+
   save();
 
   document.getElementById("cameraName").value = "";
   document.getElementById("cameraUrl").value = "";
 
   closeDialog();
+
   render();
 }
 
+// =====================================
+// VOLLBILDMODUS
+// =====================================
+
 function openFullscreen(cam) {
-  const container = document.getElementById("fullPlayer");
 
-  container.innerHTML = "";
+  const screen = document.getElementById("fullscreen");
 
-  container.appendChild(
-    createPlayer(cam.id,cam.name)
+  screen.style.display = "flex";
+
+  if (fullscreenPlayer) {
+    try {
+      fullscreenPlayer.destroy();
+    } catch(e) {}
+  }
+
+  fullscreenMuted = true;
+
+  const button = document.getElementById("fullMute");
+
+  button.textContent = "🔇 Ton einschalten";
+
+  fullscreenPlayer = createYouTubePlayer(
+    document.getElementById("fullscreen-player"),
+    cam.id,
+    function(player) {
+      player.mute();
+      player.playVideo();
+    }
   );
+}
 
-  document.getElementById("fullscreen").style.display = "flex";
+function toggleFullscreenMute() {
+
+  if (!fullscreenPlayer) return;
+
+  if (fullscreenMuted) {
+
+    fullscreenPlayer.unMute();
+    fullscreenPlayer.setVolume(100);
+
+    fullscreenMuted = false;
+
+    document.getElementById("fullMute").textContent =
+      "🔊 Ton ausschalten";
+
+  } else {
+
+    fullscreenPlayer.mute();
+
+    fullscreenMuted = true;
+
+    document.getElementById("fullMute").textContent =
+      "🔇 Ton einschalten";
+  }
 }
 
 function closeFullscreen() {
+
+  if (fullscreenPlayer) {
+    try {
+      fullscreenPlayer.destroy();
+    } catch(e) {}
+
+    fullscreenPlayer = null;
+  }
+
   document.getElementById("fullscreen").style.display = "none";
-  document.getElementById("fullPlayer").innerHTML = "";
+  document.getElementById("fullscreen-player").innerHTML = "";
 }
+
+// =====================================
+// START
+// =====================================
 
 render();
 
